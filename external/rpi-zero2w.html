@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RPI Zero2W — External Buildroot Configuration</title>
+    <style>
+        :root {
+            --bg: #0f0f11;
+            --surface: #17171a;
+            --border: #2e2e33;
+            --primary: #6366f1;
+            --accent: #8b5cf6;
+            --text: #e4e4e7;
+            --muted: #a1a1aa;
+            --code-bg: #1e1e24;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            background: linear-gradient(135deg, var(--bg) 0%, #1a1a20 100%);
+            color: var(--text);
+            line-height: 1.6;
+            padding: 4rem 2rem;
+            min-height: 100vh;
+        }
+
+        .container {
+            max-width: 980px;
+            margin: 0 auto;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 3rem;
+            padding-bottom: 2rem;
+            border-bottom: 1px solid var(--border);
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            font-weight: 700;
+            background: linear-gradient(90deg, var(--primary), var(--accent));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 0.5rem;
+        }
+
+        .subtitle {
+            color: var(--muted);
+            font-size: 1.1rem;
+        }
+
+        .content {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 2.5rem;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+        }
+
+        h2 {
+            font-size: 1.5rem;
+            margin: 2rem 0 1rem;
+            padding-left: 0.75rem;
+            border-left: 4px solid var(--primary);
+            color: #f4f4f5;
+        }
+
+        p {
+            margin-bottom: 1rem;
+            color: var(--text);
+        }
+
+        .config-section {
+            margin: 2rem 0;
+        }
+
+        pre {
+            background: var(--code-bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 1.5rem;
+            overflow-x: auto;
+            font-family: 'JetBrains Mono', 'Fira Code', monospace;
+            font-size: 0.9rem;
+            line-height: 1.8;
+        }
+
+        .file-name {
+            display: inline-block;
+            background: var(--code-bg);
+            padding: 0.2rem 0.6rem;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            color: var(--primary);
+            margin-bottom: 1rem;
+            font-family: inherit;
+        }
+
+        .info-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 1.5rem;
+            margin: 2rem 0;
+        }
+
+        .info-card {
+            background: var(--code-bg);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 1.5rem;
+        }
+
+        .info-card h3 {
+            color: var(--primary);
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 0.75rem;
+        }
+
+        .info-card p {
+            margin: 0;
+            color: var(--muted);
+            font-size: 0.95rem;
+        }
+
+        footer {
+            text-align: center;
+            margin-top: 2rem;
+            padding-top: 1.5rem;
+            border-top: 1px solid var(--border);
+            color: var(--muted);
+            font-size: 0.85rem;
+        }
+
+        @media (max-width: 640px) {
+            body { padding: 2rem 1rem; }
+            .content { padding: 1.5rem; }
+            h1 { font-size: 2rem; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>RPI Zero2W</h1>
+            <p class="subtitle">Custom Buildroot External Configuration for Raspberry Pi Zero 2 W</p>
+        </header>
+
+        <main class="content">
+            <section class="info-grid">
+                <div class="info-card">
+                    <h3>NAMЕ</h3>
+                    <p>RPI_ZERO2W</p>
+                </div>
+                <div class="info-card">
+                    <h3>Oпис</h3>
+                    <p>Кастомні налаштування Buildroot для Raspberry Pi Zero 2 W</p>
+                </div>
+                <div class="info-card">
+                    <h3>Мета</h3>
+                    <p>Модульний зовнішній модуль для додавання в Buildroot buildroot configuration</p>
+                </div>
+            </section>
+
+            <section class="config-section">
+                <h2>Структура каталогу</h2>
+                <pre><code>/external/rpi-zero2w/
+├── Config.in        — Меню налаштувань для Buildroot
+├── external.desc    — Опис модуля (імена та мета)
+├── external.mk      — Правила Makefile (порожній наразі)
+└── board/           — Директорія платформи
+    └── configs/      — Конфігурації для різних пристроїв</code></pre>
+
+                <h2>Ключові файли</h2>
+
+                <div class="file-info">
+                    <div><span class="file-name">external.desc</span></div>
+                    <p>Файл опису модуля для Buildroot, містить назву та короткий опис конфігурації.</p>
+                    <pre><code># Зміст: external.desc
+name: RPI_ZERO2W
+desc: Custom Buildroot configuration for Raspberry Pi Zero 2 W</code></pre>
+                </div>
+
+                <div class="file-info">
+                    <div><span class="file-name">Config.in</span></div>
+                    <p>Меню опцій у Buildroot, яке додається до основної спеціфікації конфігурації. Buildroot під час генерації .config запитатиме користувача про інтеграцію цього модуля.</p>
+                    <pre><code># Зміст: Config.in
+menu "ZERO2W custom options"
+
+endmenu</code></pre>
+                </div>
+
+                <div class="file-info">
+                    <div><span class="file-name">external.mk</span></div>
+                    <p>Пустий файл Makefile, який буде заповнений правилами інтеграції для платформи Raspberry Pi Zero 2 W. Для початку створення конфігураційної структури використовується базовий розмір.</p>
+                    <pre><code># external.mk (поточно порожній)
+# Тут будуть додані правила для:
+# - Створення персистентного файлу rootfs.ext4 у /boot</code></pre>
+                </div>
+
+            </section>
+
+            <footer>
+                <p>Документація створена автоматично | Buildroot External Module</p>
+            </footer>
+        </main>
+    </div>
+</body>
+</html>

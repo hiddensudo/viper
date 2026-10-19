@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RPI Zero2W — External Configuration</title>
+    <style>
+        :root {
+            --bg: #0b0c0e;
+            --surface: #131418;
+            --card-bg: #18191f;
+            --border: #26272e;
+            --primary: #5d5fe6;
+            --accent: #7c3aed;
+            --text-primary: #f4f4f5;
+            --text-secondary: #a1a1aa;
+            --code-bg: #131418;
+            --success: #22c55e;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+            --radius-sm: 6px;
+            --radius-md: 12px;
+            --radius-lg: 16px;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        html { scroll-behavior: smooth; }
+
+        body {
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            background: var(--bg);
+            color: var(--text-primary);
+            line-height: 1.6;
+            min-height: 100vh;
+        }
+
+        .container { max-width: 1000px; margin: 0 auto; padding: 2rem; }
+
+        /* Hero Section */
+        .hero {
+            text-align: center;
+            padding: 4rem 2rem;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .title {
+            font-size: clamp(2rem, 5vw, 3.5rem);
+            font-weight: 700;
+            background: linear-gradient(135deg, var(--primary), var(--accent));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 1rem;
+            letter-spacing: -0.02em;
+        }
+
+        .subtitle {
+            font-size: clamp(1rem, 3vw, 1.25rem);
+            color: var(--text-secondary);
+            max-width: 60ch;
+            margin-left: auto;
+            margin-right: auto;
+        }
+
+        /* Content Container */
+        .content { padding: 2.5rem 0; }
+
+        /* Info Cards Grid */
+        .info-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 1.25rem;
+            margin: 2rem 0;
+        }
+
+        .info-card {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-md);
+            padding: 1.5rem;
+            transition: transform 0.2s, border-color 0.2s;
+        }
+
+        .info-card:hover {
+            transform: translateY(-2px);
+            border-color: var(--primary);
+        }
+
+        .info-card h3 {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            color: var(--primary);
+            margin-bottom: 0.5rem;
+        }
+
+        .info-card p { color: var(--text-secondary); font-size: 0.95rem; }
+
+        /* File Listing */
+        .section { margin: 2rem 0; }
+
+        .section-title {
+            font-size: 1.375rem;
+            font-weight: 600;
+            margin-bottom: 1rem;
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .section-title::before {
+            content: '';
+            width: 4px;
+            height: 1.25em;
+            background: linear-gradient(180deg, var(--primary), var(--accent));
+            border-radius: 2px;
+        }
+
+        pre {
+            background: var(--code-bg);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 1.25rem;
+            overflow-x: auto;
+            font-family: 'JetBrains Mono', 'Fira Code', monospace;
+            font-size: 0.875rem;
+            line-height: 1.8;
+        }
+
+        .file-tag {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-bottom: 0.75rem;
+        }
+
+        .badge {
+            font-size: 0.7rem;
+            padding: 0.25rem 0.6rem;
+            border-radius: 4px;
+            font-weight: 500;
+            text-transform: uppercase;
+        }
+
+        .badge-doc { background: rgba(93, 95, 230, 0.15); color: var(--primary); }
+        .badge-config { background: rgba(124, 58, 237, 0.15); color: var(--accent); }
+
+        /* Code Block */
+        .code-block { position: relative; margin-bottom: 1rem; }
+
+        .code-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding-bottom: 0.75rem;
+            border-bottom: 1px solid var(--border);
+            margin-bottom: 0.75rem;
+        }
+
+        .code-title { font-size: 0.875rem; font-weight: 600; color: var(--text-secondary); }
+        
+        /* Directory Tree */
+        .tree { font-family: 'JetBrains Mono', monospace; font-size: 0.875rem; line-height: 2; }
+        .tree li { margin: 0.2em 0; list-style-type: none; }
+        .tree ul { padding-left: 1em; border-left: 1px solid var(--border); }
+        .tree li:before { content: '├──'; display: inline-block; color: var(--text-secondary); margin-right: 0.2em; }
+        .tree li:last-child:before { content: '└──'; }
+        .tree li > span { color: var(--text-primary); }
+
+        /* Table */
+        .table-container { overflow-x: auto; margin-bottom: 1rem; }
+
+        table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+        th, td { padding: 0.75rem 1rem; text-align: left; border-bottom: 1px solid var(--border); }
+        th { font-weight: 600; color: var(--text-secondary); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; background: var(--card-bg); }
+        tr:last-child td, tr:last-child th { border-bottom: none; }
+
+        /* Footer */
+        footer {
+            text-align: center;
+            padding: 2rem 0;
+            border-top: 1px solid var(--border);
+            margin-top: 3rem;
+            color: var(--text-secondary);
+            font-size: 0.875rem;
+        }
+
+        @media (max-width: 640px) {
+            .container { padding: 1.25rem; }
+            .hero { padding: 3rem 1.25rem; }
+            .info-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Hero Section -->
+        <header class="hero">
+            <h1 class="title">RPI Zero2W</h1>
+            <p class="subtitle">External Buildroot Configuration for Raspberry Pi Zero 2 W — Модульна конфігурація для створення кастомних образів системи</p>
+        </header>
+
+        <main class="content">
+            <!-- Info Cards -->
+            <section class="info-grid">
+                <article class="info-card">
+                    <h3>Назва модуля</h3>
+                    <p>RPI_ZERO2W — кастомний Buildroot для Raspberry Pi Zero 2 W з підтримкою персистентного сховища.</p>
+                </article>
+
+                <article class="info-card">
+                    <h3>Опис</h3>
+                    <p>Модульний external-модуль Buildroot, який дозволяє легко додавати платформу Zero2W до конфігурації build.</p>
+                </article>
+
+                <article class="info-card">
+                    <h3>Мета</h3>
+                    <p>Створити структуру для генерації rootfs.ext4 та налаштування bootloader для Raspberry Pi Zero 2 W.</p>
+                </article>
+
+                <article class="info-card">
+                    <h3>Статус</h3>
+                    <p style="color: var(--success);">● Базова структура готова до розширення — додайте правила в external.mk, щоб завершити конфігурацію.</p>
+                </article>
+            </section>
+
+            <!-- Directory Structure -->
+            <section class="section">
+                <h2 class="section-title">Структура каталогу</h2>
+                
+                <pre><code class='tree'>/external/rpi-zero2w/
+├── Config.in                  # Меню налаштувань Buildroot
+├── external.desc              # Мета-опис модуля
+├── external.mk                # Правила інтеграції (поточний розмір)
+└── board/                     # Директорія платформи
+    └── configs/               # Конфігурації для пристроїв</code></pre>
+
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Каталог</th>
+                            <th>Опис</th>
+                            <th>Зв'язок</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><code>Config.in</code></td>
+                            <td>Меню опцій Buildroot, яке з'явиться при генерації .config</td>
+                            <td>Підключається до <code>/usr/share/buildroot/auto-configs/</code></td>
+                        </tr>
+                        <tr>
+                            <td><code>external.desc</code></td>
+                            <td>Власні meta-дані (name, shortdesc) для Buildroot</td>
+                            <td>Завантажується через <code>BR_EXTERNAL_DIR</code></td>
+                        </tr>
+                        <tr>
+                            <td><code>external.mk</code></td>
+                            <td>Правила Makefile для інтеграції в build</td>
+                            <td>Створюється через <code>$(EXTERNAL_CONF_@)</code></td>
+                        </tr>
+                        <tr>
+                            <td><code>board/</code></td>
+                            <td>Особливості платформи (bootloader, device-tree)</td>
+                            <td>Підключається через <code>BR2_EXTERNAL_@</code></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- Key Files -->
+            <section class="section">
+                <h2 class="section-title">Ключові файли</h2>
+
+                <div class='code-block'>
+                    <div class='code-header'>
+                        <span class='code-title'>'external.desc'</span> — Meta-опис для Buildroot
+                    </div>
+                    <pre><code>name: RPI_ZERO2W
+desc: Custom Buildroot configuration for Raspberry Pi Zero 2 W</code></pre>
+                </div>
+
+                <div class='code-block'>
+                    <div class='code-header'>
+                        <span class='code-title'>'Config.in'</span> — Меню опцій Buildroot
+                    </div>
+                    <pre><code>menu "ZERO2W custom options"
+# Додаткові опції для Zero2W (наприклад, убудовані драйвери, bootloader налаштування)
+
+endmenu</code></pre>
+                </div>
+
+                <div class='code-block'>
+                    <div class='code-header'>
+                        <span class='code-title'>'external.mk'</span> — Пустий розмір (поточний стан)
+                    </div>
+                    <pre><code># Зміст external.mk ще не додано:
+# - Створення ext4 part у /boot
+# - Додаток bootloader (edk-firmware/u-boot)</code></pre>
+                </div>
+
+            </section>
+
+            <!-- Documentation Links -->
+            <section class="section">
+                <h2 class="section-title">Документація</h2>
+                
+                <ul style='margin-left: 16px; color: var(--text-primary);'>
+                    <li style='margin-bottom: 0.5rem'><strong>Buildroot External Modules</strong> — Офіційна документація<br/>
+                        <a href="https://buildroot.org/docs/external.html" 
+                           style='color: var(--primary); text-decoration: none; font-weight: 500;'>buildroot.org/docs/external →</a>
+                    </li>
+                    <li style='margin-bottom: 0.5rem'><strong>Raspberry Pi Zero 2 W Spec</strong> — технічна спеція<br/>
+                        <span style='color: var(--text-secondary); font-size: 0.875em;'>1GB eMMC, ARM32/64, WiFi/BT встроенный</span>
+                    </li>
+                </ul>
+
+            </section>
+
+        </main>
+
+        <!-- Footer -->
+        <footer>
+            <div style='margin-bottom: 0.5rem;'>Документація автоматично генерована від external модуля</div>
+            <div>Raspberry Pi Zero 2 W | External Buildroot Configuration | Hermes Agent Workspace</div>
+        </footer>
+    </div>
+</body>
+</html>
