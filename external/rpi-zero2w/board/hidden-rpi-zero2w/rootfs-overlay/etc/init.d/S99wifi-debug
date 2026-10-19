@@ -1,0 +1,67 @@
+#!/bin/sh
+
+LOG=/root/wifi-debug.log
+
+{
+    sleep 20
+
+    echo "=== MODULES ==="
+    lsmod
+
+    echo
+    echo "=== BRCM ==="
+    dmesg | grep -i brcm
+
+    echo
+    echo "=== INTERFACES ==="
+    ip link
+
+    echo
+    echo "=== WPA ==="
+    ps | grep '[w]pa_supplicant'
+    wpa_cli -i wlan0 status 2>&1
+
+    echo
+    echo "=== IP ==="
+    ip addr show wlan0 2>&1
+
+    echo
+    echo "=== ROUTES ==="
+    ip route
+
+    echo
+    echo "=== NETWORK INIT CONFIG ==="
+    cat /etc/network/interfaces
+
+    echo
+    echo "=== MODULE AUTOLOAD CONFIG ==="
+    cat /etc/modules-load.d/brcmfmac.conf
+
+    echo
+    echo "=== COMPLETE DMESG ==="
+    dmesg
+
+    echo
+    echo "=== MANUAL MODULE LOAD ==="
+
+    echo "--- modprobe brcmfmac ---"
+    modprobe -v brcmfmac 2>&1 || true
+
+    echo "--- modprobe g_ether ---"
+    modprobe -v g_ether 2>&1 || true
+
+    sleep 2
+
+    echo
+    echo "=== MODULES AFTER MODPROBE ==="
+    lsmod
+
+    echo
+    echo "=== INTERFACES AFTER MODPROBE ==="
+    ip link
+
+    echo
+    echo "=== DWC2/GADGET DMESG ==="
+    dmesg | grep -Ei 'dwc2|g_ether|usb gadget|brcmfmac|firmware|module'
+
+} > "$LOG" 2>&1

@@ -1,0 +1,111 @@
+#!/bin/bash
+
+set -Eeuo pipefail
+
+GREEN='\033[0;32m'
+RED='\033[0;31m'
+RESET='\033[0m'
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+IMAGE="$SCRIPT_DIR/images/sdcard.img"
+
+
+is_valid_device() {
+    # Check if the specified device is a valid block device 
+    # dnro: only show the device name without the /dev/ prefix
+    if [ "$(lsblk -dnro TYPE "$device")" != "disk" ]; then
+        printf '%b[ERROR]%b The specified device is not a disk: %s\n' "$RED" "$RESET" "$device"
+        return 1
+    fi
+    printf '%b[ OK ]%b The specified device is a valid disk: %s\n' "$GREEN" "$RESET" "$device"
+
+    if [ "$(lsblk -dnro TRAN "$device")" != "usb" ]; then
+        printf '%b[ERROR]%b The specified device is not a USB device: %s\n' "$RED" "$RESET" "$device"
+        return 1
+    fi
+    printf '%b[ OK ]%b The specified device is a USB device: %s\n' "$GREEN" "$RESET" "$device"
+
+    ROOT_SOURCE="$(findmnt -n -o SOURCE /)"
+
+    ROOT_DISK="$(
+        lsblk -sno NAME,TYPE "$ROOT_SOURCE" |
+        awk '$2 == "disk" { print "/dev/" $1; exit }'
+    )"
+
+    if [ "$(readlink -f "$device")" = "$(readlink -f "$ROOT_DISK")" ]; then
+        printf '%b[ERROR]%b Refusing to overwrite the root disk: %s\n' \
+            "$RED" "$RESET" "$device"
+        return 1
+    fi
+
+    return 0
+}
+
+if [ ! -f "$IMAGE" ]; then
+    printf '%b[ERROR]%b Image file not found: %s\n' "$RED" "$RESET" "$IMAGE"
+    exit 1
+fi
+
+while true; do
+    # List available block devices
+    lsblk -o NAME,TYPE,SIZE,MODEL,TRAN,RM,HOTPLUG,MOUNTPOINTS
+
+    echo "You should write the name without the /dev/ prefix. For example, if your SD card is /dev/sdb, just enter sdb."
+
+    # Prompt the user to enter the device name of the SD card
+    read -r -p "Enter the device name of the SD card (e.g., sdb): " device
+    device="/dev/$device"
+
+    if [ ! "$(lsblk -dnro NAME "$device")" ]; then
+        echo "Invalid device name. Please try again. Available devices are:"
+    else
+        if is_valid_device; then
+            break
+        fi
+    fi
+
+done
+
+# Wait for user confirmation before proceeding
+while true; do
+    read -r -p "Are you sure you want to write the image to $device? This will erase all data on the device. (y/n): " is_correct
+
+    if [[ "$is_correct" == "y" || "$is_correct" == "Y" ]]; then
+        break
+    elif [[ "$is_correct" == "n" || "$is_correct" == "N" ]]; then
+        echo "Aborting."
+        exit 1
+    else
+        echo "Please enter y or n."
+    fi
+done
+
+mapfile -t partitions < <(lsblk -nrpo NAME,MOUNTPOINTS "$device" | awk 'NF >= 2 { print $1 }')
+
+if [ "${#partitions[@]}" -gt 0 ]; then
+    echo "Mounted partitions:"
+    printf '%s\n' "${partitions[@]}"
+
+    read -r -p "Would you like to unmount the partitions on $device? (y/n): " answer
+
+    if [[ ! "$answer" =~ ^[Yy]$ ]]; then
+        printf '%b[ERROR]%b Aborting unmounting of partitions on %s\n' "$RED" "$RESET" "$device"
+        exit 1
+    fi
+
+    sudo umount "${partitions[@]}"
+    printf '%b[ OK ]%b All partitions on %s have been unmounted\n' "$GREEN" "$RESET" "$device"
+fi
+
+if lsblk -nrpo NAME,MOUNTPOINTS "$device" | awk 'NF >= 2 { exit 1 }'; then
+    printf '%b[ OK ]%b All partitions on %s are unmounted\n' "$GREEN" "$RESET" "$device"
+else
+    printf '%b[ERROR]%b Some partitions on %s are still mounted\n' "$RED" "$RESET" "$device"
+    exit 1
+fi
+
+sudo dd if="$IMAGE" of="$device" bs=4M status=progress conv=fsync
+sync
+sudo eject "$device"
+
+printf '%b[ OK ]%b Image written to %s successfully\n' "$GREEN" "$RESET" "$device"
