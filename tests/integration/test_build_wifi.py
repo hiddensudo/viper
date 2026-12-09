@@ -30,6 +30,7 @@ class BuildWifiIntegrationTest(unittest.TestCase):
         self.scratch.mkdir()
         (self.checkout / "buildroot").mkdir()
         shutil.copy2(REPO / "build.sh", self.checkout)
+        shutil.copy2(FIXTURES / "flash.sh", self.checkout)
 
         self.template = self.checkout / CONFIG
         self.template.parent.mkdir(parents=True)
@@ -38,7 +39,7 @@ class BuildWifiIntegrationTest(unittest.TestCase):
         self.capture = self.checkout / "captured.conf"
         self.image = self.checkout / "images/sdcard.img"
 
-    def run_build(self, *answers, access_points=None, cached_access_points=None, fail_build=False):
+    def run_build(self, *answers, access_points=None, cached_access_points=None, fail_build=False, options=("--build-only",)):
         env = {
             **os.environ,
             "PATH": f"{FIXTURES}:{os.environ['PATH']}",
@@ -54,7 +55,7 @@ class BuildWifiIntegrationTest(unittest.TestCase):
             env["BUILD_TEST_SCAN"] = "\n".join(access_points)
 
         result = subprocess.run(
-            ["bash", str(self.checkout / "build.sh")],
+            ["bash", str(self.checkout / "build.sh"), *options],
             input="\n".join(answers) + "\n",
             text=True,
             capture_output=True,
@@ -73,6 +74,7 @@ class BuildWifiIntegrationTest(unittest.TestCase):
         psk = hashlib.pbkdf2_hmac("sha1", password.encode(), ssid.encode(), 4096, 32)
         self.assertIn(f"psk={psk.hex()}\n", config)
         self.assertNotIn(password, config + result.stdout + result.stderr)
+        self.assertNotIn("Flash started", result.stdout)
         self.assertEqual(stat.S_IMODE(self.image.stat().st_mode), 0o600)
 
     def test_lists_five_strongest_unique_compatible_networks(self):
@@ -133,6 +135,28 @@ class BuildWifiIntegrationTest(unittest.TestCase):
     def test_keeps_previous_image_when_build_fails(self):
         self.image.parent.mkdir()
         self.image.write_text("existing image")
-        result = self.run_build("Test-Fi", "example-pass", fail_build=True)
+        result = self.run_build("Test-Fi", "example-pass", fail_build=True, options=())
+        self.assertNotIn("Flash started", result.stdout)
         self.assertEqual(result.returncode, 3)
         self.assertEqual(self.image.read_text(), "existing image")
+
+    def test_builds_then_flashes_by_default(self):
+        result = self.run_build("Test-Fi", "example-pass", options=())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertLess(result.stdout.index("Image ready"), result.stdout.index("Flash started"))
+
+    def test_flash_only_uses_existing_image(self):
+        self.image.parent.mkdir()
+        self.image.write_text("existing image")
+        result = self.run_build(options=("--flash-only",))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Flash started", result.stdout)
+        self.assertFalse(self.capture.exists())
+
+    def test_help_describes_modes_without_building_or_flashing(self):
+        result = self.run_build(options=("-h",))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for option in ("--build-only", "--flash-only", "Build the image, then flash"):
+            self.assertIn(option, result.stdout)
+        self.assertFalse(self.image.exists())
+        self.assertNotIn("Flash started", result.stdout)
