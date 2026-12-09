@@ -9,13 +9,17 @@ BASE_OVERLAY="$BOARD_DIR/rootfs-overlay"
 OUTPUT_DIR="$EXTERNAL_DIR/output/images"
 
 scan_wifi() {
-    local scan signal frequency security ssid known duplicate
+    local cached fresh signal frequency security ssid known duplicate
 
     if ! command -v nmcli >/dev/null; then
         return 0
     fi
-    scan=$(LC_ALL=C nmcli --wait 8 --terse --escape yes --colors no \
-        --fields SIGNAL,FREQ,SECURITY,SSID device wifi list --rescan yes 2>/dev/null) || return 0
+    printf 'Searching for available Wi-Fi networks...\n'
+    local -a list_args=(--wait 8 --terse --escape yes --colors no
+        --fields SIGNAL,FREQ,SECURITY,SSID device wifi list)
+    # Keep known networks if the first rescan returns only a partial list.
+    cached=$(LC_ALL=C nmcli "${list_args[@]}" --rescan no 2>/dev/null) || cached=
+    fresh=$(LC_ALL=C nmcli "${list_args[@]}" --rescan yes 2>/dev/null) || fresh=
 
     while IFS=: read -r signal frequency security ssid; do
         # Show only networks compatible with the image's personal WPA setup.
@@ -43,7 +47,7 @@ scan_wifi() {
         if (( ${#ssids[@]} == 5 )); then
             break
         fi
-    done < <(printf '%s\n' "$scan" | LC_ALL=C sort -t : -k1,1nr)
+    done < <(printf '%s\n' "$cached" "$fresh" | LC_ALL=C sort -t : -k1,1nr)
 
     return 0
 }

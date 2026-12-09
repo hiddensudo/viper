@@ -38,7 +38,7 @@ class BuildWifiIntegrationTest(unittest.TestCase):
         self.capture = self.checkout / "captured.conf"
         self.image = self.checkout / "images/sdcard.img"
 
-    def run_build(self, *answers, access_points=None, fail_build=False):
+    def run_build(self, *answers, access_points=None, cached_access_points=None, fail_build=False):
         env = {
             **os.environ,
             "PATH": f"{FIXTURES}:{os.environ['PATH']}",
@@ -47,6 +47,9 @@ class BuildWifiIntegrationTest(unittest.TestCase):
             "BUILD_TEST_FAIL": "1" if fail_build else "0",
         }
         env.pop("BUILD_TEST_SCAN", None)
+        env.pop("BUILD_TEST_CACHED_SCAN", None)
+        if cached_access_points is not None:
+            env["BUILD_TEST_CACHED_SCAN"] = "\n".join(cached_access_points)
         if access_points is not None:
             env["BUILD_TEST_SCAN"] = "\n".join(access_points)
 
@@ -105,6 +108,15 @@ class BuildWifiIntegrationTest(unittest.TestCase):
                 "0) Enter SSID manually",
             ],
         )
+
+    def test_keeps_cached_network_when_rescan_returns_an_incomplete_list(self):
+        result = self.run_build(
+            "1", "example-pass",
+            access_points=[access_point("Neighbor", signal=70)],
+            cached_access_points=[access_point("Connected Wi-Fi", signal=95)],
+        )
+        self.assert_image_contains_wifi(result, ssid="Connected Wi-Fi", password="example-pass")
+        self.assertLess(result.stdout.index("Searching for"), result.stdout.index("Wi-Fi networks found"))
 
     def test_allows_manual_ssid_when_scan_succeeds(self):
         result = self.run_build(
