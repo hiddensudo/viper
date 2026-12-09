@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+
+# An unset response simulates a host without a usable Wi-Fi scan.
+if [ "${BUILD_TEST_SCAN+x}" != x ]; then
+    exit 8
+fi
+printf '%s\n' "$BUILD_TEST_SCAN"
