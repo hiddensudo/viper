@@ -1,0 +1,2 @@
+# path                      type  mode  uid  gid  major  minor  start  inc  count
+/etc/wpa_supplicant.conf    f     600   0    0    -      -      -      -    -

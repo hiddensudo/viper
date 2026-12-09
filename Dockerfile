@@ -16,6 +16,7 @@
           gzip \
           bzip2 \
           perl \
+          python3 \
           tar \
           cpio \
           unzip \
@@ -23,6 +24,7 @@
           file \
           bc \
           findutils \
+          util-linux \
           gawk \
           ca-certificates \
       && rm -rf /var/lib/apt/lists/*
