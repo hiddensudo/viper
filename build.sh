@@ -2,6 +2,27 @@
 set -euo pipefail
 
 ROOT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+usage() {
+    printf '%s\n' \
+        'Usage: ./build.sh [--build-only | --flash-only | -h]' \
+        '  No arguments  Build the image, then flash it to an SD card.' \
+        '  --build-only  Build the image without flashing.' \
+        '  --flash-only  Flash the existing image without building.' \
+        '  -h            Show this help.'
+}
+
+if (( $# > 1 )); then
+    usage >&2
+    exit 2
+fi
+
+case "${1-}" in
+    ''|--build-only) ;;
+    --flash-only) exec "$ROOT_DIR/flash.sh" ;;
+    -h) usage; exit 0 ;;
+    *) usage >&2; exit 2 ;;
+esac
+
 BUILDROOT_DIR="$ROOT_DIR/buildroot"
 EXTERNAL_DIR="$ROOT_DIR/external/rpi-zero2w"
 BOARD_DIR="$EXTERNAL_DIR/board/hidden-rpi-zero2w"
@@ -142,3 +163,9 @@ cp -- "$OUTPUT_DIR/images/sdcard.img" "$image_tmp"
 mv -f -- "$image_tmp" "$ROOT_DIR/images/sdcard.img"
 image_tmp=
 printf 'Image ready: %s\n' "$ROOT_DIR/images/sdcard.img"
+
+if (( $# == 0 )); then
+    cleanup
+    trap - EXIT
+    "$ROOT_DIR/flash.sh"
+fi
