@@ -106,6 +106,20 @@ fi
 
 sudo dd if="$IMAGE" of="$device" bs=4M status=progress conv=fsync
 sync
-sudo eject "$device"
-
 printf '%b[ OK ]%b Image written to %s successfully\n' "$GREEN" "$RESET" "$device"
+
+while read -r -p "Safely eject the SD card ($device) now? [Y/n]: " answer; do
+    case "$answer" in
+        ''|[Yy])
+            if sudo eject -- "$device"; then
+                printf '%b[ OK ]%b You can now remove the SD card.\n' "$GREEN" "$RESET"
+                exit 0
+            fi
+            printf '%b[ERROR]%b Could not eject %s. Keep the SD card inserted.\n' "$RED" "$RESET" "$device" >&2
+            exit 1
+            ;;
+        [Nn]) break ;;
+        *) printf 'Please enter y or n.\n' ;;
+    esac
+done
+printf 'SD card left inserted. Eject %s before removing it.\n' "$device"

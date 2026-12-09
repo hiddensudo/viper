@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+
+# Accept defconfig and replace the subsequent Buildroot invocation with a test image.
+for argument; do
+    case "$argument" in
+        hidden_rpi_zero2w_defconfig) exit 0 ;;
+        O=*) output=${argument#O=} ;;
+        BR2_ROOTFS_OVERLAY=*) overlay=${argument##* } ;;
+    esac
+done
+
+config="$overlay/etc/wpa_supplicant.conf"
+test "$(stat -c %a "$config")" = 600
+cp -- "$config" "$BUILD_TEST_CAPTURE"
+
+if [[ $BUILD_TEST_FAIL == 1 ]]; then
+    exit 3
+fi
+
+mkdir -p -- "$output/images"
+printf 'test image\n' > "$output/images/sdcard.img"
