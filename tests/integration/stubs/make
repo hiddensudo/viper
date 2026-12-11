@@ -4,15 +4,21 @@ set -euo pipefail
 # Accept defconfig and replace the subsequent Buildroot invocation with a test image.
 for argument; do
     case "$argument" in
-        hidden_rpi_zero2w_defconfig) exit 0 ;;
+        hidden_rpi_zero2w_defconfig)
+            printf '# BR2_TARGET_ENABLE_ROOT_LOGIN is not set\n' > "$output/.config"
+            exit 0
+            ;;
         O=*) output=${argument#O=} ;;
         BR2_ROOTFS_OVERLAY=*) overlay=${argument##* } ;;
+        BR2_ROOTFS_USERS_TABLES=*) users=${argument#*=} ;;
     esac
 done
 
 config="$overlay/etc/wpa_supplicant.conf"
 test "$(stat -c %a "$config")" = 600
 cp -- "$config" "$BUILD_TEST_CAPTURE"
+cp -- "$users" "$BUILD_TEST_USERS"
+cp -- "$output/.config" "$BUILD_TEST_KCONFIG"
 
 if [[ $BUILD_TEST_FAIL == 1 ]]; then
     exit 3

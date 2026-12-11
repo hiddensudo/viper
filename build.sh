@@ -104,11 +104,38 @@ fi
 read -r -s -p 'Enter Wi-Fi password: ' wifi_password
 printf '\n'
 
+while :; do
+    IFS= read -r -p 'Choose a login name [hidden]: ' login_user
+    login_user=${login_user:-hidden}
+    if [[ ! $login_user =~ ^[a-z_][a-z0-9_-]{0,31}$ ]]; then
+        printf 'Use up to 32 lowercase letters, digits, underscores or hyphens. Start with a letter or underscore.\n' >&2
+    elif grep -q "^$login_user:" "$BUILDROOT_DIR/system/skeleton/etc/passwd" "$BUILDROOT_DIR/system/skeleton/etc/group"; then
+        printf 'That name is reserved by Buildroot. Choose another.\n' >&2
+    else
+        break
+    fi
+done
+
+while :; do
+    IFS= read -r -s -p "Choose a password for $login_user and root: " login_password
+    printf '\n'
+    IFS= read -r -s -p 'Confirm login password: ' login_confirmation
+    printf '\n'
+    if [[ -n $login_password && $login_password == "$login_confirmation" ]]; then
+        break
+    fi
+    printf 'Enter the same non-empty password twice.\n' >&2
+done
+unset login_confirmation
+login_hash=$(printf '%s\n' "$login_password" | openssl passwd -6 -stdin)
+root_hash=$(printf '%s\n' "$login_password" | openssl passwd -6 -stdin)
+unset login_password
+
 wifi_dir=$(mktemp -d)
 wifi_overlay="$wifi_dir/overlay"
 image_tmp=
 cleanup() {
-    rm -f -- "$wifi_overlay/etc/wpa_supplicant.conf"
+    rm -f -- "$wifi_overlay/etc/wpa_supplicant.conf" "$wifi_dir/users.txt"
     rmdir -- "$wifi_overlay/etc" "$wifi_overlay" "$wifi_dir" 2>/dev/null || true
     if [[ -n $image_tmp ]]; then
         rm -f -- "$image_tmp"
@@ -120,27 +147,8 @@ mkdir -p -- "$wifi_overlay/etc"
 # Send the credential over stdin rather than passing it on a command line.
 printf '%s\0%s\0' "$wifi_ssid" "$wifi_password" | (
     umask 077
-    python3 -c '
-import hashlib
-import re
-import sys
-from pathlib import Path
-
-ssid, password, _ = sys.stdin.buffer.read().split(b"\0")
-if not 1 <= len(ssid) <= 32:
-    sys.exit("The Wi-Fi SSID must be 1 to 32 bytes.")
-if re.fullmatch(rb"[0-9a-fA-F]{64}", password):
-    psk = password.decode("ascii").lower()
-elif 8 <= len(password) <= 63 and all(32 <= char <= 126 for char in password):
-    psk = hashlib.pbkdf2_hmac("sha1", password, ssid, 4096, 32).hex()
-else:
-    sys.exit("Use an 8 to 63 character WPA passphrase or a 64-digit hexadecimal PSK.")
-
-template = Path(sys.argv[1]).read_text().rstrip()
-Path(sys.argv[2]).write_text(
-    f"{template}\n\nnetwork={{\n    ssid={ssid.hex()}\n    psk={psk}\n}}\n"
-)
-' "$BASE_OVERLAY/etc/wpa_supplicant.conf" "$wifi_overlay/etc/wpa_supplicant.conf"
+    python3 "$ROOT_DIR/tools/build/write_wifi_config.py" \
+        "$BASE_OVERLAY/etc/wpa_supplicant.conf" "$wifi_overlay/etc/wpa_supplicant.conf"
 )
 unset wifi_password
 
@@ -154,8 +162,17 @@ if ! flock -n 9; then
 fi
 make -C "$BUILDROOT_DIR" BR2_EXTERNAL="$EXTERNAL_DIR" O="$OUTPUT_DIR" \
     hidden_rpi_zero2w_defconfig
+
+# Keep credentials in the private build directory and temporary user table.
+printf '%s\n%s\n' "$login_hash" "$root_hash" | (
+    umask 077
+    python3 "$ROOT_DIR/tools/build/write_login_config.py" \
+        "$login_user" "$BOARD_DIR/users.txt" "$wifi_dir/users.txt" "$OUTPUT_DIR/.config"
+)
+unset login_hash root_hash
 make -C "$BUILDROOT_DIR" BR2_EXTERNAL="$EXTERNAL_DIR" O="$OUTPUT_DIR" \
-    BR2_ROOTFS_OVERLAY="$BASE_OVERLAY $wifi_overlay" -j"$(nproc)"
+    BR2_ROOTFS_OVERLAY="$BASE_OVERLAY $wifi_overlay" \
+    BR2_ROOTFS_USERS_TABLES="$wifi_dir/users.txt" -j"$(nproc)"
 
 mkdir -p -- "$ROOT_DIR/images"
 image_tmp=$(mktemp "$ROOT_DIR/images/.sdcard.img.XXXXXXXX")

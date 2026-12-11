@@ -1,0 +1,2 @@
+# username uid group gid password home shell groups comment
+hidden -2 hidden -2 * /home/hidden /bin/sh - Local user
