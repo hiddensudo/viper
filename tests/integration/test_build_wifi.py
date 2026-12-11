@@ -28,7 +28,10 @@ class BuildWifiIntegrationTest(unittest.TestCase):
         self.checkout = Path(scratch.name)
         self.scratch = self.checkout / "tmp"
         self.scratch.mkdir()
-        (self.checkout / "buildroot").mkdir()
+        skeleton = self.checkout / "buildroot/system/skeleton/etc"
+        skeleton.mkdir(parents=True)
+        (skeleton / "passwd").write_text("root:x:0:0:root:/root:/bin/sh\n")
+        (skeleton / "group").write_text("root:x:0:\nwheel:x:10:root\n")
         shutil.copy2(REPO / "build.sh", self.checkout)
         shutil.copytree(REPO / "tools/build", self.checkout / "tools/build")
         shutil.copy2(FIXTURES / "flash.sh", self.checkout)
@@ -42,7 +45,7 @@ class BuildWifiIntegrationTest(unittest.TestCase):
         self.capture = self.checkout / "captured.conf"
         self.image = self.checkout / "images/sdcard.img"
 
-    def run_build(self, *answers, access_points=None, cached_access_points=None, fail_build=False, options=("--build-only",), login_answers=("test-login-pass", "test-login-pass")):
+    def run_build(self, *answers, access_points=None, cached_access_points=None, fail_build=False, options=("--build-only",), login_answers=("", "test-login-pass", "test-login-pass")):
         env = {
             **os.environ,
             "PATH": f"{FIXTURES}:{os.environ['PATH']}",
@@ -170,7 +173,7 @@ class BuildWifiIntegrationTest(unittest.TestCase):
         chosen_password = "  login with spaces  "
         result = self.run_build(
             "Test-Fi", "example-pass",
-            login_answers=("first", "different", chosen_password, chosen_password),
+            login_answers=("", "first", "different", chosen_password, chosen_password),
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Enter the same non-empty password twice", result.stderr)
@@ -191,3 +194,15 @@ class BuildWifiIntegrationTest(unittest.TestCase):
                 text=True,
             ).strip()
             self.assertEqual(stored_hash, generated)
+
+    def test_uses_custom_login_after_rejecting_invalid_and_reserved_names(self):
+        result = self.run_build(
+            "Test-Fi", "example-pass",
+            login_answers=("bad name", "root", "wheel", "lab-user", "login-pass", "login-pass"),
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Start with a letter or underscore", result.stderr)
+        self.assertEqual(result.stderr.count("reserved by Buildroot"), 2)
+        record = (self.checkout / "captured-users.txt").read_text().splitlines()[-1].split()
+        self.assertEqual(record[:4], ["lab-user", "-2", "lab-user", "-2"])
+        self.assertEqual(record[5], "/home/lab-user")

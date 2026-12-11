@@ -3,9 +3,11 @@ import sys
 from pathlib import Path
 
 user_hash, root_hash = sys.stdin.read().splitlines()
-source, target, config = map(Path, sys.argv[1:])
+username = sys.argv[1]
+source, target, config = map(Path, sys.argv[2:])
 users, matches = re.subn(
-    r"^(hidden\s+\S+\s+\S+\s+\S+\s+)\*", r"\g<1>" + user_hash,
+    r"^hidden(\s+\S+)\s+hidden(\s+\S+)\s+\*\s+/home/hidden(?=\s)",
+    lambda match: f"{username}{match[1]} {username}{match[2]} {user_hash} /home/{username}",
     source.read_text(), flags=re.MULTILINE
 )
 if matches != 1:

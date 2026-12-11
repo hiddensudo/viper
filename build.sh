@@ -105,7 +105,19 @@ read -r -s -p 'Enter Wi-Fi password: ' wifi_password
 printf '\n'
 
 while :; do
-    IFS= read -r -s -p 'Choose a password for hidden and root: ' login_password
+    IFS= read -r -p 'Choose a login name [hidden]: ' login_user
+    login_user=${login_user:-hidden}
+    if [[ ! $login_user =~ ^[a-z_][a-z0-9_-]{0,31}$ ]]; then
+        printf 'Use up to 32 lowercase letters, digits, underscores or hyphens. Start with a letter or underscore.\n' >&2
+    elif grep -q "^$login_user:" "$BUILDROOT_DIR/system/skeleton/etc/passwd" "$BUILDROOT_DIR/system/skeleton/etc/group"; then
+        printf 'That name is reserved by Buildroot. Choose another.\n' >&2
+    else
+        break
+    fi
+done
+
+while :; do
+    IFS= read -r -s -p "Choose a password for $login_user and root: " login_password
     printf '\n'
     IFS= read -r -s -p 'Confirm login password: ' login_confirmation
     printf '\n'
@@ -155,7 +167,7 @@ make -C "$BUILDROOT_DIR" BR2_EXTERNAL="$EXTERNAL_DIR" O="$OUTPUT_DIR" \
 printf '%s\n%s\n' "$login_hash" "$root_hash" | (
     umask 077
     python3 "$ROOT_DIR/tools/build/write_login_config.py" \
-        "$BOARD_DIR/users.txt" "$wifi_dir/users.txt" "$OUTPUT_DIR/.config"
+        "$login_user" "$BOARD_DIR/users.txt" "$wifi_dir/users.txt" "$OUTPUT_DIR/.config"
 )
 unset login_hash root_hash
 make -C "$BUILDROOT_DIR" BR2_EXTERNAL="$EXTERNAL_DIR" O="$OUTPUT_DIR" \
