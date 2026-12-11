@@ -17,6 +17,7 @@
           bzip2 \
           perl \
           python3 \
+          openssl \
           tar \
           cpio \
           unzip \

@@ -1,2 +1,2 @@
 # username uid group gid password home shell groups comment
-hidden -2 hidden -2 $6$xSIh0LYfSYOaPfb4$P1A3Bu1gOILtU9Bl/LsQQyEeOI7hBpENGprcP.Xm5f9S1E2NhrCxCMOX9pj1vGfOFcT9lwFZS4oBUyF.rEqqE. /home/hidden /bin/sh - Local user
+hidden -2 hidden -2 * /home/hidden /bin/sh - Local user

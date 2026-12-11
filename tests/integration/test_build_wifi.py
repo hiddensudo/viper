@@ -36,15 +36,19 @@ class BuildWifiIntegrationTest(unittest.TestCase):
         self.template.parent.mkdir(parents=True)
         shutil.copy2(REPO / CONFIG, self.template)
         self.original_config = self.template.read_bytes()
+        self.users = self.template.parents[2] / "users.txt"
+        shutil.copy2(REPO / CONFIG.parents[2] / "users.txt", self.users)
         self.capture = self.checkout / "captured.conf"
         self.image = self.checkout / "images/sdcard.img"
 
-    def run_build(self, *answers, access_points=None, cached_access_points=None, fail_build=False, options=("--build-only",)):
+    def run_build(self, *answers, access_points=None, cached_access_points=None, fail_build=False, options=("--build-only",), login_answers=("test-login-pass", "test-login-pass")):
         env = {
             **os.environ,
             "PATH": f"{FIXTURES}:{os.environ['PATH']}",
             "TMPDIR": str(self.scratch),
             "BUILD_TEST_CAPTURE": str(self.capture),
+            "BUILD_TEST_USERS": str(self.checkout / "captured-users.txt"),
+            "BUILD_TEST_KCONFIG": str(self.checkout / "captured-kconfig"),
             "BUILD_TEST_FAIL": "1" if fail_build else "0",
         }
         env.pop("BUILD_TEST_SCAN", None)
@@ -56,7 +60,7 @@ class BuildWifiIntegrationTest(unittest.TestCase):
 
         result = subprocess.run(
             ["bash", str(self.checkout / "build.sh"), *options],
-            input="\n".join(answers) + "\n",
+            input="\n".join((*answers, *login_answers) if "--flash-only" not in options and "-h" not in options else answers) + "\n",
             text=True,
             capture_output=True,
             cwd=self.scratch,
@@ -160,3 +164,29 @@ class BuildWifiIntegrationTest(unittest.TestCase):
             self.assertIn(option, result.stdout)
         self.assertFalse(self.image.exists())
         self.assertNotIn("Flash started", result.stdout)
+
+    def test_matches_confirmed_password_for_both_logins(self):
+        chosen_password = "  login with spaces  "
+        result = self.run_build(
+            "Test-Fi", "example-pass",
+            login_answers=("first", "different", chosen_password, chosen_password),
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Enter the same non-empty password twice", result.stderr)
+        self.assertNotIn(chosen_password, result.stdout + result.stderr)
+
+        user_record = (self.checkout / "captured-users.txt").read_text().splitlines()[-1]
+        username, _, _, _, hidden_hash, *_ = user_record.split()
+        self.assertEqual(username, "hidden")
+        config = (self.checkout / "captured-kconfig").read_text()
+        root_line = next(line for line in config.splitlines() if line.startswith("BR2_TARGET_GENERIC_ROOT_PASSWD="))
+        root_hash = root_line.split("=", 1)[1].strip('"').replace("$$", "$")
+        self.assertNotEqual(hidden_hash, root_hash)
+        for stored_hash in (hidden_hash, root_hash):
+            salt = stored_hash.split("$")[2]
+            generated = subprocess.check_output(
+                ["openssl", "passwd", "-6", "-salt", salt, "-stdin"],
+                input=chosen_password + "\n",
+                text=True,
+            ).strip()
+            self.assertEqual(stored_hash, generated)
