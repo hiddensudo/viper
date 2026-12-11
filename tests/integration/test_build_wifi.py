@@ -9,7 +9,7 @@ import unittest
 
 
 REPO = Path(__file__).resolve().parents[2]
-FIXTURES = Path(__file__).with_name("fixtures")
+STUBS = Path(__file__).with_name("stubs")
 CONFIG = Path(
     "external/rpi-zero2w/board/hidden-rpi-zero2w/rootfs-overlay/etc/wpa_supplicant.conf"
 )
@@ -34,7 +34,7 @@ class BuildWifiIntegrationTest(unittest.TestCase):
         (skeleton / "group").write_text("root:x:0:\nwheel:x:10:root\n")
         shutil.copy2(REPO / "build.sh", self.checkout)
         shutil.copytree(REPO / "tools/build", self.checkout / "tools/build")
-        shutil.copy2(FIXTURES / "flash.sh", self.checkout)
+        shutil.copy2(STUBS / "flash.sh", self.checkout)
 
         self.template = self.checkout / CONFIG
         self.template.parent.mkdir(parents=True)
@@ -48,7 +48,7 @@ class BuildWifiIntegrationTest(unittest.TestCase):
     def run_build(self, *answers, access_points=None, cached_access_points=None, fail_build=False, options=("--build-only",), login_answers=("", "test-login-pass", "test-login-pass")):
         env = {
             **os.environ,
-            "PATH": f"{FIXTURES}:{os.environ['PATH']}",
+            "PATH": f"{STUBS}:{os.environ['PATH']}",
             "TMPDIR": str(self.scratch),
             "BUILD_TEST_CAPTURE": str(self.capture),
             "BUILD_TEST_USERS": str(self.checkout / "captured-users.txt"),
