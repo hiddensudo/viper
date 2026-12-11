@@ -135,27 +135,8 @@ mkdir -p -- "$wifi_overlay/etc"
 # Send the credential over stdin rather than passing it on a command line.
 printf '%s\0%s\0' "$wifi_ssid" "$wifi_password" | (
     umask 077
-    python3 -c '
-import hashlib
-import re
-import sys
-from pathlib import Path
-
-ssid, password, _ = sys.stdin.buffer.read().split(b"\0")
-if not 1 <= len(ssid) <= 32:
-    sys.exit("The Wi-Fi SSID must be 1 to 32 bytes.")
-if re.fullmatch(rb"[0-9a-fA-F]{64}", password):
-    psk = password.decode("ascii").lower()
-elif 8 <= len(password) <= 63 and all(32 <= char <= 126 for char in password):
-    psk = hashlib.pbkdf2_hmac("sha1", password, ssid, 4096, 32).hex()
-else:
-    sys.exit("Use an 8 to 63 character WPA passphrase or a 64-digit hexadecimal PSK.")
-
-template = Path(sys.argv[1]).read_text().rstrip()
-Path(sys.argv[2]).write_text(
-    f"{template}\n\nnetwork={{\n    ssid={ssid.hex()}\n    psk={psk}\n}}\n"
-)
-' "$BASE_OVERLAY/etc/wpa_supplicant.conf" "$wifi_overlay/etc/wpa_supplicant.conf"
+    python3 "$ROOT_DIR/tools/build/write_wifi_config.py" \
+        "$BASE_OVERLAY/etc/wpa_supplicant.conf" "$wifi_overlay/etc/wpa_supplicant.conf"
 )
 unset wifi_password
 
@@ -173,32 +154,8 @@ make -C "$BUILDROOT_DIR" BR2_EXTERNAL="$EXTERNAL_DIR" O="$OUTPUT_DIR" \
 # Keep credentials in the private build directory and temporary user table.
 printf '%s\n%s\n' "$login_hash" "$root_hash" | (
     umask 077
-    python3 -c '
-import re
-import sys
-from pathlib import Path
-
-user_hash, root_hash = sys.stdin.read().splitlines()
-source, target, config = map(Path, sys.argv[1:])
-users, matches = re.subn(
-    r"^(hidden\s+\S+\s+\S+\s+\S+\s+)\*", r"\g<1>" + user_hash,
-    source.read_text(), flags=re.MULTILINE
-)
-if matches != 1:
-    sys.exit("Expected one locked hidden user in the users table.")
-target.write_text(users)
-
-settings = config.read_text()
-settings, matches = re.subn(
-    r"^# BR2_TARGET_ENABLE_ROOT_LOGIN is not set$",
-    lambda _: "BR2_TARGET_ENABLE_ROOT_LOGIN=y\n"
-              + "BR2_TARGET_GENERIC_ROOT_PASSWD=\"" + root_hash.replace("$", "$$") + "\"",
-    settings, flags=re.MULTILINE
-)
-if matches != 1:
-    sys.exit("Expected password login for root to be disabled in the base config.")
-config.write_text(settings)
-' "$BOARD_DIR/users.txt" "$wifi_dir/users.txt" "$OUTPUT_DIR/.config"
+    python3 "$ROOT_DIR/tools/build/write_login_config.py" \
+        "$BOARD_DIR/users.txt" "$wifi_dir/users.txt" "$OUTPUT_DIR/.config"
 )
 unset login_hash root_hash
 make -C "$BUILDROOT_DIR" BR2_EXTERNAL="$EXTERNAL_DIR" O="$OUTPUT_DIR" \

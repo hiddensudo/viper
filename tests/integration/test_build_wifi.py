@@ -30,6 +30,7 @@ class BuildWifiIntegrationTest(unittest.TestCase):
         self.scratch.mkdir()
         (self.checkout / "buildroot").mkdir()
         shutil.copy2(REPO / "build.sh", self.checkout)
+        shutil.copytree(REPO / "tools/build", self.checkout / "tools/build")
         shutil.copy2(FIXTURES / "flash.sh", self.checkout)
 
         self.template = self.checkout / CONFIG
