@@ -7,7 +7,7 @@ RED='\033[0;31m'
 RESET='\033[0m'
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-IMAGE="$SCRIPT_DIR/images/sdcard.img"
+IMAGE="${1:-$SCRIPT_DIR/images/sdcard.img}"
 
 
 is_valid_device() {
