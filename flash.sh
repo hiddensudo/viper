@@ -53,7 +53,10 @@ while true; do
     echo "You should write the name without the /dev/ prefix. For example, if your SD card is /dev/sdb, just enter sdb."
 
     # Prompt the user to enter the device name of the SD card
-    read -r -p "Enter the device name of the SD card (e.g., sdb): " device
+    read -r -p "Enter the SD card device name (e.g., sdb), or press Enter to refresh: " device
+    if [[ -z $device ]]; then
+        continue
+    fi
     device="/dev/$device"
 
     if [ ! "$(lsblk -dnro NAME "$device")" ]; then
