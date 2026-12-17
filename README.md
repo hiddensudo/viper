@@ -1,4 +1,6 @@
-# Raspberry Pi Zero 2 W Buildroot image
+# viper
+
+Buildroot-based Linux image for Raspberry Pi Zero 2 W.
 
 ## Build locally
 
@@ -26,16 +28,20 @@ and are written to `images/sdcard.img` or `images/sdcard-debug.img`.
 
 The Dockerfile contains all Buildroot dependencies. Docker reuses dependency
 layers, and downloaded sources persist in
-`${XDG_CACHE_HOME:-$HOME/.cache}/zero2w-buildroot/dl` outside the checkout. Set
-`ZERO2W_DOWNLOAD_DIR` to override that location. The build container runs as your
+`${XDG_CACHE_HOME:-$HOME/.cache}/viper/dl` outside the checkout. Set
+`VIPER_DOWNLOAD_DIR` to override that location. The build container runs as your
 UID/GID, without devices or a Docker socket. Ctrl+C stops and removes it.
+
+Existing downloads from the previous project name are reused automatically via
+a directory symlink. The legacy `ZERO2W_DOWNLOAD_DIR` override is still accepted;
+`VIPER_DOWNLOAD_DIR` takes priority when both are set. No cache move is required.
 
 ## Continuous integration
 
 Workflows run on pushes to `main`, pull requests, and manual runs:
 
 - **Build images** uses the Linux x64 self-hosted runner labelled
-  `zero2w-builder`. Standard and debug builds run sequentially in Docker, with
+  `viper-builder`. Standard and debug builds run sequentially in Docker, with
   independent results. Each job performs a clean complete build and verifies
   that the SD card image is nonempty. Fork PRs are skipped by this workflow.
 - **Tests** runs all Python `unittest` tests under `tests/` on GitHub-hosted Ubuntu.
@@ -48,6 +54,11 @@ failed build command or test fails its job. New commits cancel older runs for
 the same ref. Logs and statuses appear on GitHub; image artifacts stay on the
 runner PC, with the latest successful image of each variant saved outside the
 checkout.
+
+CI images are saved under `$HOME/.local/share/viper/images`. Existing image
+storage from the previous project name is also reused via a directory symlink.
+The runner service account and service name do not need to change; the runner
+needs the `viper-builder` label. The old label can remain for older workflow runs.
 
 Run tests locally without Docker:
 

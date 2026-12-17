@@ -52,7 +52,7 @@ class BuildWifiIntegrationTest(unittest.TestCase):
         self.capture = self.checkout / "captured.conf"
         self.image = self.checkout / "images/sdcard.img"
 
-    def run_build(self, *answers, access_points=None, cached_access_points=None, fail_build=False, options=("--build-only",), login_answers=("", "test-login-pass", "test-login-pass")):
+    def run_build(self, *answers, access_points=None, cached_access_points=None, fail_build=False, options=("--build-only",), login_answers=("", "test-login-pass", "test-login-pass"), env_extra=None):
         env = {
             **os.environ,
             "PATH": f"{STUBS}:{os.environ['PATH']}",
@@ -62,8 +62,9 @@ class BuildWifiIntegrationTest(unittest.TestCase):
             "BUILD_TEST_KCONFIG": str(self.checkout / "captured-kconfig"),
             "BUILD_TEST_FAIL": "1" if fail_build else "0",
             "BUILD_TEST_DOCKER_LOG": str(self.checkout / "docker.jsonl"),
-            "ZERO2W_DOWNLOAD_DIR": str(self.checkout / "download-cache"),
+            "VIPER_DOWNLOAD_DIR": str(self.checkout / "download-cache"),
         }
+        env.update(env_extra or {})
         env.pop("BUILD_TEST_SCAN", None)
         env.pop("BUILD_TEST_CACHED_SCAN", None)
         if cached_access_points is not None:
@@ -262,11 +263,37 @@ class BuildWifiIntegrationTest(unittest.TestCase):
         self.assertIn("--debug", run)
         self.assertTrue(self.image.with_name("sdcard-debug.img").exists())
 
+    def test_existing_download_cache_is_reused_under_the_viper_name(self):
+        cache_root = self.checkout / "cache"
+        legacy = cache_root / "zero2w-buildroot/dl"
+        legacy.mkdir(parents=True)
+        (legacy / "existing-source.tar.gz").write_text("cached source")
+        result = self.run_build("Test-Fi", "example-pass", env_extra={
+            "XDG_CACHE_HOME": str(cache_root),
+            "VIPER_DOWNLOAD_DIR": "",
+            "ZERO2W_DOWNLOAD_DIR": "",
+        })
+        self.assertEqual(result.returncode, 0, result.stderr)
+        current = cache_root / "viper/dl"
+        self.assertTrue(current.is_symlink())
+        self.assertEqual((current / "existing-source.tar.gz").read_text(), "cached source")
+        self.assertEqual(current.resolve(), legacy)
+
+    def test_legacy_download_override_is_accepted(self):
+        legacy = self.checkout / "custom-downloads"
+        result = self.run_build("Test-Fi", "example-pass", env_extra={
+            "VIPER_DOWNLOAD_DIR": "",
+            "ZERO2W_DOWNLOAD_DIR": str(legacy),
+        })
+        self.assertEqual(result.returncode, 0, result.stderr)
+        run = next(call for call in self.docker_calls() if call[0] == "run")
+        self.assertIn(f"type=bind,src={legacy},dst=/buildroot-downloads", run)
+
     def test_docker_build_failure_stops_before_running_or_flashing(self):
         env = {
             **os.environ,
             "PATH": f"{STUBS}:{os.environ['PATH']}",
-            "ZERO2W_DOWNLOAD_DIR": str(self.checkout / "download-cache"),
+            "VIPER_DOWNLOAD_DIR": str(self.checkout / "download-cache"),
             "BUILD_TEST_DOCKER_LOG": str(self.checkout / "docker.jsonl"),
             "BUILD_TEST_DOCKER_BUILD_EXIT": "7",
         }
@@ -280,7 +307,7 @@ class BuildWifiIntegrationTest(unittest.TestCase):
         env = {
             **os.environ,
             "PATH": f"{STUBS}:{os.environ['PATH']}",
-            "ZERO2W_DOWNLOAD_DIR": str(self.checkout / "download-cache"),
+            "VIPER_DOWNLOAD_DIR": str(self.checkout / "download-cache"),
             "BUILD_TEST_DOCKER_LOG": str(self.checkout / "docker.jsonl"),
             "BUILD_TEST_DOCKER_WAIT": "1",
         }

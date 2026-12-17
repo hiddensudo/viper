@@ -26,9 +26,9 @@ fi
 
 ssids=()
 signals=()
-if [[ -n ${ZERO2W_WIFI_SSIDS:-} ]]; then
-    mapfile -t ssids <<< "$ZERO2W_WIFI_SSIDS"
-    mapfile -t signals <<< "$ZERO2W_WIFI_SIGNALS"
+if [[ -n ${VIPER_WIFI_SSIDS:-} ]]; then
+    mapfile -t ssids <<< "$VIPER_WIFI_SSIDS"
+    mapfile -t signals <<< "$VIPER_WIFI_SIGNALS"
 fi
 
 if (( ${#ssids[@]} > 0 )); then

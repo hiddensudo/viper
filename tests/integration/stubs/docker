@@ -25,5 +25,5 @@ if os.environ.get("BUILD_TEST_DOCKER_WAIT") == "1":
     sys.exit(0)
 
 workdir = args[args.index("--workdir") + 1]
-command = args[args.index("zero2w-buildroot-builder") + 1:]
+command = args[args.index("viper-builder") + 1:]
 sys.exit(subprocess.call(command, cwd=workdir))

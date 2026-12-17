@@ -95,18 +95,26 @@ scan_wifi() {
 
 ssids=()
 signals=()
-if [[ ${ZERO2W_SKIP_WIFI_SCAN:-0} != 1 ]]; then
+if [[ ${VIPER_SKIP_WIFI_SCAN:-0} != 1 ]]; then
     scan_wifi
 fi
 # Only scan results cross the environment; passwords are entered over stdin.
-ZERO2W_WIFI_SSIDS=$(printf '%s\n' "${ssids[@]}")
-ZERO2W_WIFI_SIGNALS=$(printf '%s\n' "${signals[@]}")
-export ZERO2W_WIFI_SSIDS ZERO2W_WIFI_SIGNALS
+VIPER_WIFI_SSIDS=$(printf '%s\n' "${ssids[@]}")
+VIPER_WIFI_SIGNALS=$(printf '%s\n' "${signals[@]}")
+export VIPER_WIFI_SSIDS VIPER_WIFI_SIGNALS
 
-download_dir=${ZERO2W_DOWNLOAD_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/zero2w-buildroot/dl}
+# Keep old overrides and downloaded sources usable without manual migration.
+cache_root=${XDG_CACHE_HOME:-$HOME/.cache}
+download_dir=${VIPER_DOWNLOAD_DIR:-${ZERO2W_DOWNLOAD_DIR:-$cache_root/viper/dl}}
+legacy_download_dir="$cache_root/zero2w-buildroot/dl"
+if [[ -z ${VIPER_DOWNLOAD_DIR:-} && -z ${ZERO2W_DOWNLOAD_DIR:-} &&
+      ! -e $download_dir && -d $legacy_download_dir ]]; then
+    mkdir -p -- "${download_dir%/*}"
+    ln -sT -- "$legacy_download_dir" "$download_dir" || [[ -d $download_dir ]]
+fi
 mkdir -p -- "$download_dir"
 download_dir=$(cd -- "$download_dir" && pwd)
-container_name="zero2w-build-$(id -u)-$$-$RANDOM"
+container_name="viper-build-$(id -u)-$$-$RANDOM"
 docker_pid=
 cleanup() {
     docker rm --force "$container_name" >/dev/null 2>&1 || true
@@ -120,7 +128,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 # Docker caches these dependency layers. No sources or credentials enter the image.
-docker build --tag zero2w-buildroot-builder --file "$ROOT_DIR/Dockerfile" "$ROOT_DIR" </dev/null &
+docker build --tag viper-builder --file "$ROOT_DIR/Dockerfile" "$ROOT_DIR" </dev/null &
 docker_pid=$!
 wait "$docker_pid"
 docker_pid=
@@ -130,19 +138,19 @@ $debug && args+=(--debug)
 $clean && args+=(--clean)
 docker_args=(run --rm --init --interactive
     --name "$container_name"
-    --label "zero2w.ci-job=${ZERO2W_BUILD_LABEL:-local}"
+    --label "viper.ci-job=${VIPER_BUILD_LABEL:-local}"
     --user "$(id -u):$(id -g)"
     --cap-drop ALL --security-opt no-new-privileges
     --mount "type=bind,src=$ROOT_DIR,dst=$ROOT_DIR"
     --mount "type=bind,src=$download_dir,dst=/buildroot-downloads"
     --workdir "$ROOT_DIR"
     --env HOME=/tmp --env LC_ALL=C
-    --env ZERO2W_WIFI_SSIDS --env ZERO2W_WIFI_SIGNALS)
+    --env VIPER_WIFI_SSIDS --env VIPER_WIFI_SIGNALS)
 if [[ -t 0 && -t 1 ]]; then
     docker_args+=(--tty)
 fi
 
-docker "${docker_args[@]}" zero2w-buildroot-builder \
+docker "${docker_args[@]}" viper-builder \
     bash tools/build/build_image.sh "${args[@]}" <&0 &
 docker_pid=$!
 wait "$docker_pid"

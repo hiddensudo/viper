@@ -18,7 +18,7 @@ jobs:
     name: Build ${{ matrix.image }} image
     # Fork PRs must never run automatically on the owner's machine.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, Linux, X64, zero2w-builder]
+    runs-on: [self-hosted, Linux, X64, viper-builder]
     timeout-minutes: 350
     strategy:
       fail-fast: false
@@ -35,8 +35,8 @@ jobs:
       - name: Build complete SD card image
         env:
           IMAGE_VARIANT: ${{ matrix.image }}
-          ZERO2W_SKIP_WIFI_SCAN: '1'
-          ZERO2W_BUILD_LABEL: ${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.image }}
+          VIPER_SKIP_WIFI_SCAN: '1'
+          VIPER_BUILD_LABEL: ${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.image }}
         run: |
           args=(--clean --build-only)
           image=images/sdcard.img
@@ -52,7 +52,12 @@ jobs:
 
           # Checkout cleans its workspace for the next matrix job.
           # Keep the latest successful image of each variant outside it.
-          destination="$HOME/.local/share/zero2w-buildroot/images"
+          destination="$HOME/.local/share/viper/images"
+          legacy_destination="$HOME/.local/share/zero2w-buildroot/images"
+          if [[ ! -e $destination && -d $legacy_destination ]]; then
+            mkdir -p "${destination%/*}"
+            ln -sT -- "$legacy_destination" "$destination" || [[ -d $destination ]]
+          fi
           mkdir -p "$destination"
           temporary=$(mktemp "$destination/.${image##*/}.XXXXXXXX")
           cp -- "$image" "$temporary"
@@ -65,7 +70,7 @@ jobs:
         env:
           BUILD_LABEL: ${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.image }}
         run: |
-          mapfile -t containers < <(docker ps -aq --filter "label=zero2w.ci-job=$BUILD_LABEL")
+          mapfile -t containers < <(docker ps -aq --filter "label=viper.ci-job=$BUILD_LABEL")
           if (( ${#containers[@]} )); then
             docker rm --force "${containers[@]}"
           fi

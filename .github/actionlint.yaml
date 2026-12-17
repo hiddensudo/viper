@@ -1,3 +1,3 @@
 self-hosted-runner:
   labels:
-    - zero2w-builder
+    - viper-builder
