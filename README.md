@@ -49,9 +49,6 @@ the same ref. Logs and statuses appear on GitHub; image artifacts stay on the
 runner PC, with the latest successful image of each variant saved outside the
 checkout.
 
-See [Linux runner setup and run controls](docs/self-hosted-runner.md) for exact
-installation, registration, retry, and cancellation commands.
-
 Run tests locally without Docker:
 
 ```sh
