@@ -1,12 +1,13 @@
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
-from textwrap import dedent
 import unittest
 
 
 REPO = Path(__file__).resolve().parents[2]
+STUBS = Path(__file__).with_name("stubs") / "boot-diagnostics"
 SCRIPT = REPO / "external/rpi-zero2w/board/hidden-rpi-zero2w/rootfs-overlay/etc/init.d/S99wifi-debug"
 
 
@@ -21,7 +22,11 @@ class BootDiagnosticsTest(unittest.TestCase):
         self.script.write_text(SCRIPT.read_text().replace("/root/wifi-debug.log", str(self.log)))
         self.bin = self.root / "bin"
         self.bin.mkdir()
-        self.env = {**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}"}
+        self.env = {
+            **os.environ,
+            "PATH": f"{self.bin}:{os.environ['PATH']}",
+            "TEST_MUTATIONS": str(self.mutations),
+        }
         for name in (
             "modprobe",
             "rmmod",
@@ -32,45 +37,19 @@ class BootDiagnosticsTest(unittest.TestCase):
             "wpa_supplicant",
             "udhcpc",
         ):
-            self.stub(name, f"echo {name} >> '{self.mutations}'\nexit 99")
+            shutil.copy2(STUBS / "mutating-command.sh", self.bin / name)
 
-        self.stub(
-            "ip",
-            f"""\
-            case "$*" in
-                'link'|'addr show wlan0'|'route')
-                    echo "ip snapshot: $*"
-                    ;;
-                *)
-                    echo "ip $*" >> '{self.mutations}'
-                    exit 99
-                    ;;
-            esac
-            """,
-        )
-        self.stub(
-            "cat",
-            """\
-            case "$*" in
-                *wpa_supplicant.conf*)
-                    echo EXPOSED_SECRET
-                    exit 99
-                    ;;
-                *)
-                    echo "file snapshot: $*"
-                    ;;
-            esac
-            """,
-        )
+        for name in ("ip", "cat", "wpa_cli"):
+            shutil.copy2(STUBS / f"{name}.sh", self.bin / name)
+
         self.stub("lsmod", "echo 'brcmfmac 368640 1 brcmfmac_wcc'")
         self.stub("ps", "echo '169 root udhcpc -i wlan0'")
         self.stub("uname", "echo 'Linux test-kernel'")
         self.stub("dmesg", "echo 'brcmfmac: firmware snapshot'")
-        self.stub("wpa_cli", "echo 'simulated unavailable WPA socket' >&2\nexit 1")
 
     def stub(self, name, body):
         path = self.bin / name
-        path.write_text("#!/bin/sh\n" + dedent(body).strip() + "\n")
+        path.write_text("#!/bin/sh\n" + body + "\n")
         path.chmod(0o755)
 
     def run_script(self, *args):
