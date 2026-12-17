@@ -5,6 +5,11 @@ iface lo inet loopback
 
 auto wlan0
 iface wlan0 inet dhcp
+    # Firmware loading is asynchronous. Explicit pre-up commands run before
+    # the standard if-pre-up.d hooks, so wait before starting the supplicant.
+    wait-delay 15
+    pre-up /etc/network/if-pre-up.d/wait_iface
+    pre-up ip link set wlan0 up
     pre-up wpa_supplicant -B -i wlan0 -c /etc/wpa_supplicant.conf
     post-down killall wpa_supplicant
 

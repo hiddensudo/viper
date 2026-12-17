@@ -34,3 +34,39 @@ The parameter is deliberately not read back through sysfs: the pinned kernel
 declares it with permission mode 0, so `/sys/module/brcmfmac/parameters/
 feature_disable` is absent. The `brcmfmac_wcc` module holds a reference to
 `brcmfmac`; unload the former first if manually reloading the driver.
+
+## Automatic startup and UART diagnostics
+
+`/etc/init.d/rcS` runs `S11modules` before `S40network`. The former loads the
+configured modules through `modprobe`; the latter calls BusyBox `/sbin/ifup -a`.
+The `auto wlan0` DHCP stanza in `/etc/network/interfaces` owns startup of both
+`wpa_supplicant` and the single background `udhcpc` client.
+
+Loading the SDIO firmware is asynchronous, so return from `modprobe` does not
+mean `wlan0` already exists. BusyBox executes explicit `pre-up` commands before
+running `/etc/network/if-pre-up.d/`. Consequently the stanza explicitly invokes
+the existing Buildroot `wait_iface` hook before bringing the link up and
+starting `wpa_supplicant`. `wait-delay 15` becomes `IF_WAIT_DELAY=15`; the hook
+polls for `/sys/class/net/wlan0` once per second and fails after the bounded
+wait. This is polling, not a driver event subscription. If it fails, startup
+reports the timeout and does not start the supplicant or DHCP client for wlan0.
+The normal hook traversal checks again once the explicit pre-up steps finish.
+
+`S99wifi-debug start` now prints a read-only network snapshot to its inherited
+console (UART during normal boot) and to `/root/wifi-debug.log`. There is no
+20-second sleep, module loading, service restart, or network reconfiguration.
+`stop` does nothing, so shutdown cannot accidentally load modules again.
+The snapshot contains kernel/driver messages, module configuration, process
+state, WPA status, addresses, routes, RX/TX counters, and resolver configuration.
+It does not print `/etc/wpa_supplicant.conf` or Wi-Fi keys. Association or DHCP
+may still be in progress at snapshot time; this is diagnostic output, not a
+network-readiness gate. The only added bounded startup wait is for the interface
+to appear, not for Internet or DNS availability.
+
+Hardware follow-up: on the rebuilt image, capture UART from `Starting modules`
+through `Starting network` and the snapshot. Verify automatic association,
+DHCP address/default route, a single background client, and gateway/public-IP
+reachability without manual commands. The flashed image with the FWSUP option
+already obtained a lease and reached 8.8.8.8 after manual startup; automatic
+cold-boot startup with the interface-wait change still needs board validation.
+DNS configuration is logged but resolver behavior is not changed here.
