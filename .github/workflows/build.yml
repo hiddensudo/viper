@@ -1,0 +1,76 @@
+name: Build images
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build ${{ matrix.image }} image
+    # Fork PRs must never run automatically on the owner's machine.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, Linux, X64, viper-builder]
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        image: [standard, debug]
+    steps:
+      - name: Check out repository and pinned Buildroot
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Build complete SD card image
+        env:
+          IMAGE_VARIANT: ${{ matrix.image }}
+          VIPER_SKIP_WIFI_SCAN: '1'
+          VIPER_BUILD_LABEL: ${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.image }}
+        run: |
+          args=(--clean --build-only)
+          image=images/sdcard.img
+          if [[ "$IMAGE_VARIANT" == debug ]]; then
+            args+=(--debug)
+            image=images/sdcard-debug.img
+          fi
+
+          # Supply disposable CI credentials, never a real network or login.
+          printf '%s\n' 'CI-Test-WiFi' 'ci-wifi-password' 'ci-user' \
+            'ci-login-password' 'ci-login-password' | ./build.sh "${args[@]}"
+          test -s "$image"
+
+          # Checkout cleans its workspace for the next matrix job.
+          # Keep the latest successful image of each variant outside it.
+          destination="$HOME/.local/share/viper/images"
+          legacy_destination="$HOME/.local/share/zero2w-buildroot/images"
+          if [[ ! -e $destination && -d $legacy_destination ]]; then
+            mkdir -p "${destination%/*}"
+            ln -sT -- "$legacy_destination" "$destination" || [[ -d $destination ]]
+          fi
+          mkdir -p "$destination"
+          temporary=$(mktemp "$destination/.${image##*/}.XXXXXXXX")
+          cp -- "$image" "$temporary"
+          mv -f -- "$temporary" "$destination/${image##*/}"
+          printf '%s\n' "$GITHUB_SHA" > "$destination/${image##*/}.commit"
+          printf 'Saved image: %s\n' "$destination/${image##*/}"
+
+      - name: Remove any remaining build container
+        if: always()
+        env:
+          BUILD_LABEL: ${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.image }}
+        run: |
+          mapfile -t containers < <(docker ps -aq --filter "label=viper.ci-job=$BUILD_LABEL")
+          if (( ${#containers[@]} )); then
+            docker rm --force "${containers[@]}"
+          fi

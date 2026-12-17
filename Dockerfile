@@ -1,35 +1,11 @@
+FROM debian:bookworm-slim
 
-  FROM debian:bookworm-slim
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        bash bc binutils build-essential bzip2 ca-certificates cpio diffutils \
+        file findutils gawk git gzip libncurses-dev make openssl patch perl \
+        python3 rsync sed tar unzip util-linux wget which xz-utils \
+    && rm -rf /var/lib/apt/lists/*
 
-  RUN apt-get update && \
-      apt-get install -y --no-install-recommends \
-          which \
-          sed \
-          make \
-          binutils \
-          build-essential \
-          diffutils \
-          gcc \
-          g++ \
-          bash \
-          patch \
-          gzip \
-          bzip2 \
-          perl \
-          python3 \
-          openssl \
-          tar \
-          cpio \
-          unzip \
-          rsync \
-          file \
-          bc \
-          findutils \
-          util-linux \
-          gawk \
-          ca-certificates \
-      && rm -rf /var/lib/apt/lists/*
-
-  WORKDIR /workspace
-
-  CMD ["bash"]
+WORKDIR /workspace
+CMD ["bash"]

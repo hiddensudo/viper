@@ -1,0 +1,58 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: All integration tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository and pinned Buildroot
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+
+      - name: Run every test under tests
+        run: python3 -m unittest discover -s tests -p 'test_*.py' -v
+
+  docker-smoke:
+    name: Docker build environment
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository and pinned Buildroot
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Build dependency image and check Buildroot prerequisites
+        run: |
+          docker build --tag viper-builder .
+          docker run --rm --init --user "$(id -u):$(id -g)" \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --mount "type=bind,src=$PWD,dst=$PWD,readonly" --workdir "$PWD" \
+            --env HOME=/tmp --env LC_ALL=C viper-builder \
+            bash -euc '
+              args=(-C buildroot BR2_EXTERNAL="$PWD/external/rpi-zero2w" O=/tmp/buildroot-smoke)
+              make "${args[@]}" hidden_rpi_zero2w_defconfig
+              make "${args[@]}" dependencies
+            '

@@ -9,6 +9,11 @@ for argument; do
             exit 0
             ;;
         olddefconfig) exit 0 ;;
+        clean)
+            printf 'Clean build requested\n'
+            rm -rf -- "$output/images"
+            exit 0
+            ;;
         O=*) output=${argument#O=} ;;
         BR2_ROOTFS_OVERLAY=*) overlay=${argument##* } ;;
         BR2_ROOTFS_USERS_TABLES=*) users=${argument#*=} ;;
