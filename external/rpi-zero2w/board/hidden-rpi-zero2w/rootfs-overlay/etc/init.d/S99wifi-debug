@@ -1,67 +1,66 @@
 #!/bin/sh
 
+# Read-only snapshot after S40network; do not load modules or restart services.
 LOG=/root/wifi-debug.log
 
-{
-    sleep 20
+case "${1:-start}" in
+    start) ;;
+    stop) exit 0 ;;
+    *) echo "Usage: $0 {start|stop}" >&2; exit 1 ;;
+esac
 
+umask 077
+{
+    echo "=== BOOT NETWORK SNAPSHOT (association/DHCP may still be in progress) ==="
+    echo "=== KERNEL AND UPTIME ==="
+    uname -a
+    cat /proc/uptime
+
+    echo
     echo "=== MODULES ==="
     lsmod
 
     echo
-    echo "=== BRCM ==="
-    dmesg | grep -i brcm
+    echo "=== MODULE LOAD AND OPTIONS ==="
+    cat /etc/modules-load.d/brcmfmac.conf
+    cat /etc/modprobe.d/brcmfmac.conf
 
     echo
     echo "=== INTERFACES ==="
     ip link
 
     echo
-    echo "=== WPA ==="
-    ps | grep '[w]pa_supplicant'
-    wpa_cli -i wlan0 status 2>&1
+    echo "=== WI-FI AND DHCP PROCESSES ==="
+    ps | grep -E '[w]pa_supplicant|[u]dhcpc'
 
     echo
-    echo "=== IP ==="
-    ip addr show wlan0 2>&1
+    echo "=== WPA STATUS ==="
+    wpa_cli -i wlan0 status
+
+    echo
+    echo "=== WLAN IPv4/IPv6 ADDRESSES ==="
+    ip addr show wlan0
 
     echo
     echo "=== ROUTES ==="
     ip route
 
     echo
+    echo "=== DATA COUNTERS ==="
+    cat /proc/net/dev
+
+    echo
+    echo "=== RESOLVER CONFIGURATION ==="
+    cat /etc/resolv.conf
+
+    echo
     echo "=== NETWORK INIT CONFIG ==="
     cat /etc/network/interfaces
 
     echo
-    echo "=== MODULE AUTOLOAD CONFIG ==="
-    cat /etc/modules-load.d/brcmfmac.conf
+    echo "=== RECENT DRIVER MESSAGES ==="
+    dmesg | grep -Ei 'brcm|firmware|wlan0|mmc1|dwc2|g_ether|usb gadget' | tail -n 60
 
     echo
-    echo "=== COMPLETE DMESG ==="
-    dmesg
-
-    echo
-    echo "=== MANUAL MODULE LOAD ==="
-
-    echo "--- modprobe brcmfmac ---"
-    modprobe -v brcmfmac 2>&1 || true
-
-    echo "--- modprobe g_ether ---"
-    modprobe -v g_ether 2>&1 || true
-
-    sleep 2
-
-    echo
-    echo "=== MODULES AFTER MODPROBE ==="
-    lsmod
-
-    echo
-    echo "=== INTERFACES AFTER MODPROBE ==="
-    ip link
-
-    echo
-    echo "=== DWC2/GADGET DMESG ==="
-    dmesg | grep -Ei 'dwc2|g_ether|usb gadget|brcmfmac|firmware|module'
-
-} > "$LOG" 2>&1
+    echo "=== END BOOT NETWORK SNAPSHOT ==="
+} 2>&1 | tee "$LOG"

@@ -33,6 +33,9 @@ class BuildWifiIntegrationTest(unittest.TestCase):
         (skeleton / "passwd").write_text("root:x:0:0:root:/root:/bin/sh\n")
         (skeleton / "group").write_text("root:x:0:\nwheel:x:10:root\n")
         shutil.copy2(REPO / "build.sh", self.checkout)
+        config_tool = Path("buildroot/utils/config")
+        (self.checkout / config_tool.parent).mkdir()
+        shutil.copy2(REPO / config_tool, self.checkout / config_tool)
         shutil.copytree(REPO / "tools/build", self.checkout / "tools/build")
         shutil.copy2(STUBS / "flash.sh", self.checkout)
 
@@ -160,6 +163,21 @@ class BuildWifiIntegrationTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Flash started", result.stdout)
         self.assertFalse(self.capture.exists())
+
+    def test_debug_build_and_flash_use_a_separate_image(self):
+        result = self.run_build("Test-Fi", "example-pass", options=("--debug", "--build-only"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        config = (self.checkout / "captured-kconfig").read_text()
+        for package in ("TCPDUMP", "GDB", "GDB_DEBUGGER"):
+            self.assertIn(f"BR2_PACKAGE_{package}=y\n", config)
+        self.assertIn('BR2_TARGET_ROOTFS_EXT2_SIZE="160M"\n', config)
+        self.assertFalse(self.image.exists())
+        self.assertTrue(self.image.with_name("sdcard-debug.img").exists())
+        self.assertNotIn("Flash started", result.stdout)
+
+        result = self.run_build(options=("--flash-only", "--debug"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Flash started: sdcard-debug.img", result.stdout)
 
     def test_help_describes_modes_without_building_or_flashing(self):
         result = self.run_build(options=("-h",))

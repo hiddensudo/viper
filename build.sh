@@ -4,30 +4,44 @@ set -euo pipefail
 ROOT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 usage() {
     printf '%s\n' \
-        'Usage: ./build.sh [--build-only | --flash-only | -h]' \
+        'Usage: ./build.sh [--debug] [--build-only | --flash-only]' \
         '  No arguments  Build the image, then flash it to an SD card.' \
         '  --build-only  Build the image without flashing.' \
         '  --flash-only  Flash the existing image without building.' \
+        '  --debug       Use the debug image with tcpdump and GDB.' \
         '  -h            Show this help.'
 }
 
-if (( $# > 1 )); then
-    usage >&2
-    exit 2
-fi
-
-case "${1-}" in
-    ''|--build-only) ;;
-    --flash-only) exec "$ROOT_DIR/flash.sh" ;;
-    -h) usage; exit 0 ;;
-    *) usage >&2; exit 2 ;;
-esac
+mode=
+debug=false
+for argument; do
+    case "$argument" in
+        --debug) debug=true ;;
+        --build-only|--flash-only)
+            if [[ -n $mode ]]; then
+                usage >&2
+                exit 2
+            fi
+            mode=$argument
+            ;;
+        -h) usage; exit 0 ;;
+        *) usage >&2; exit 2 ;;
+    esac
+done
 
 BUILDROOT_DIR="$ROOT_DIR/buildroot"
 EXTERNAL_DIR="$ROOT_DIR/external/rpi-zero2w"
 BOARD_DIR="$EXTERNAL_DIR/board/hidden-rpi-zero2w"
 BASE_OVERLAY="$BOARD_DIR/rootfs-overlay"
 OUTPUT_DIR="$EXTERNAL_DIR/output/images"
+IMAGE="$ROOT_DIR/images/sdcard.img"
+if $debug; then
+    OUTPUT_DIR="$EXTERNAL_DIR/output/debug"
+    IMAGE="$ROOT_DIR/images/sdcard-debug.img"
+fi
+if [[ $mode == --flash-only ]]; then
+    exec "$ROOT_DIR/flash.sh" "$IMAGE"
+fi
 
 scan_wifi() {
     local cached fresh signal frequency security ssid known duplicate
@@ -160,8 +174,17 @@ if ! flock -n 9; then
     printf 'Cannot lock the build output directory: %s\n' "$OUTPUT_DIR" >&2
     exit 1
 fi
-make -C "$BUILDROOT_DIR" BR2_EXTERNAL="$EXTERNAL_DIR" O="$OUTPUT_DIR" \
-    hidden_rpi_zero2w_defconfig
+make_args=(-C "$BUILDROOT_DIR" BR2_EXTERNAL="$EXTERNAL_DIR" O="$OUTPUT_DIR")
+make "${make_args[@]}" hidden_rpi_zero2w_defconfig
+
+if $debug; then
+    "$BUILDROOT_DIR/utils/config" --file "$OUTPUT_DIR/.config" \
+        --enable PACKAGE_TCPDUMP \
+        --enable PACKAGE_GDB \
+        --enable PACKAGE_GDB_DEBUGGER \
+        --set-str TARGET_ROOTFS_EXT2_SIZE 160M
+    make "${make_args[@]}" olddefconfig
+fi
 
 # Keep credentials in the private build directory and temporary user table.
 printf '%s\n%s\n' "$login_hash" "$root_hash" | (
@@ -170,19 +193,19 @@ printf '%s\n%s\n' "$login_hash" "$root_hash" | (
         "$login_user" "$BOARD_DIR/users.txt" "$wifi_dir/users.txt" "$OUTPUT_DIR/.config"
 )
 unset login_hash root_hash
-make -C "$BUILDROOT_DIR" BR2_EXTERNAL="$EXTERNAL_DIR" O="$OUTPUT_DIR" \
+make "${make_args[@]}" \
     BR2_ROOTFS_OVERLAY="$BASE_OVERLAY $wifi_overlay" \
     BR2_ROOTFS_USERS_TABLES="$wifi_dir/users.txt" -j"$(nproc)"
 
 mkdir -p -- "$ROOT_DIR/images"
-image_tmp=$(mktemp "$ROOT_DIR/images/.sdcard.img.XXXXXXXX")
+image_tmp=$(mktemp "${IMAGE%/*}/.${IMAGE##*/}.XXXXXXXX")
 cp -- "$OUTPUT_DIR/images/sdcard.img" "$image_tmp"
-mv -f -- "$image_tmp" "$ROOT_DIR/images/sdcard.img"
+mv -f -- "$image_tmp" "$IMAGE"
 image_tmp=
-printf 'Image ready: %s\n' "$ROOT_DIR/images/sdcard.img"
+printf 'Image ready: %s\n' "$IMAGE"
 
-if (( $# == 0 )); then
+if [[ $mode != --build-only ]]; then
     cleanup
     trap - EXIT
-    "$ROOT_DIR/flash.sh"
+    "$ROOT_DIR/flash.sh" "$IMAGE"
 fi
