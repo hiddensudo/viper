@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+from textwrap import dedent
 import unittest
 
 
@@ -21,17 +22,46 @@ class BootDiagnosticsTest(unittest.TestCase):
         self.bin = self.root / "bin"
         self.bin.mkdir()
         self.env = {**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}"}
-        for name in ("modprobe", "rmmod", "ifup", "ifdown", "killall", "sleep",
-                     "wpa_supplicant", "udhcpc"):
+        for name in (
+            "modprobe",
+            "rmmod",
+            "ifup",
+            "ifdown",
+            "killall",
+            "sleep",
+            "wpa_supplicant",
+            "udhcpc",
+        ):
             self.stub(name, f"echo {name} >> '{self.mutations}'\nexit 99")
-        self.stub("ip", f'''case "$*" in
-    'link'|'addr show wlan0'|'route') echo "ip snapshot: $*" ;;
-    *) echo "ip $*" >> '{self.mutations}'; exit 99 ;;
-esac''')
-        self.stub("cat", '''case "$*" in
-    *wpa_supplicant.conf*) echo EXPOSED_SECRET; exit 99 ;;
-    *) echo "file snapshot: $*" ;;
-esac''')
+
+        self.stub(
+            "ip",
+            f"""\
+            case "$*" in
+                'link'|'addr show wlan0'|'route')
+                    echo "ip snapshot: $*"
+                    ;;
+                *)
+                    echo "ip $*" >> '{self.mutations}'
+                    exit 99
+                    ;;
+            esac
+            """,
+        )
+        self.stub(
+            "cat",
+            """\
+            case "$*" in
+                *wpa_supplicant.conf*)
+                    echo EXPOSED_SECRET
+                    exit 99
+                    ;;
+                *)
+                    echo "file snapshot: $*"
+                    ;;
+            esac
+            """,
+        )
         self.stub("lsmod", "echo 'brcmfmac 368640 1 brcmfmac_wcc'")
         self.stub("ps", "echo '169 root udhcpc -i wlan0'")
         self.stub("uname", "echo 'Linux test-kernel'")
@@ -40,7 +70,7 @@ esac''')
 
     def stub(self, name, body):
         path = self.bin / name
-        path.write_text("#!/bin/sh\n" + body + "\n")
+        path.write_text("#!/bin/sh\n" + dedent(body).strip() + "\n")
         path.chmod(0o755)
 
     def run_script(self, *args):
