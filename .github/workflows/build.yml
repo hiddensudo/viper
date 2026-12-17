@@ -1,0 +1,59 @@
+name: Build images
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build ${{ matrix.image }} image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [standard, debug]
+    steps:
+      - name: Check out repository and pinned Buildroot
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Install Buildroot dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc binutils build-essential bzip2 ca-certificates cpio diffutils \
+            file findutils gawk git gzip libncurses-dev make openssl patch \
+            perl python3 rsync sed tar unzip util-linux wget which xz-utils
+
+      - name: Build complete SD card image
+        env:
+          IMAGE_VARIANT: ${{ matrix.image }}
+          LC_ALL: C
+        run: |
+          args=(--build-only)
+          image=images/sdcard.img
+          if [[ "$IMAGE_VARIANT" == debug ]]; then
+            args+=(--debug)
+            image=images/sdcard-debug.img
+          fi
+
+          # Supply disposable CI credentials, never a real network or login.
+          # Disable Wi-Fi scanning so the input always starts with the SSID.
+          mkdir -p "$RUNNER_TEMP/ci-bin"
+          printf '#!/bin/sh\nexit 1\n' > "$RUNNER_TEMP/ci-bin/nmcli"
+          chmod +x "$RUNNER_TEMP/ci-bin/nmcli"
+          export PATH="$RUNNER_TEMP/ci-bin:$PATH"
+          printf '%s\n' 'CI-Test-WiFi' 'ci-wifi-password' 'ci-user' \
+            'ci-login-password' 'ci-login-password' | ./build.sh "${args[@]}"
+          test -s "$image"
