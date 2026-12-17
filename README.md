@@ -1,27 +1,60 @@
 # Raspberry Pi Zero 2 W Buildroot image
 
-## Continuous integration
+## Build locally
 
-Two GitHub Actions workflows run on pushes to `main`, pull requests, and manual
-runs:
-
-- **Build images** runs `./build.sh --build-only` and
-  `./build.sh --debug --build-only` in separate jobs on Ubuntu 24.04. Each job
-  starts from a clean checkout of the pinned Buildroot submodule, installs host
-  dependencies, builds the complete SD card image, and checks that it is nonempty.
-  Any failed command fails the job. Builds use disposable CI Wi-Fi and login
-  credentials; they do not require repository secrets or an attached SD card.
-- **Tests** discovers and runs all Python `unittest` tests under `tests/`.
-  A failed test fails the job. These integration tests use command stubs;
-  they do not boot a Raspberry Pi.
-
-New pushes cancel older runs for the same branch. The standard and debug builds
-run independently so a failure in one does not cancel the other. Build output
-is visible in the Actions logs; generated images are not uploaded as artifacts.
-
-To run the tests locally:
+Install Docker Engine, allow your user to access it, and initialize Buildroot:
 
 ```sh
 git submodule update --init --recursive
-python3 -m unittest discover -s tests -p 'test_*.py' -v
+./build.sh --build-only                 # standard image, built in Docker
+./build.sh --debug --build-only         # debug image, built in Docker
+./build.sh --clean --build-only         # clean standard build, keep downloads
+./build.sh --clean --debug --build-only # clean debug build, keep downloads
+```
+
+Run the first build after switching from a native build with `--clean` so host
+build products are not reused inside Debian. By default the scripts preserve
+incremental build output, but a clean build is recommended after configuration
+or dependency changes.
+
+Without `--build-only`, the script builds in Docker, then flashes on the host.
+`--flash-only` flashes an existing image without requiring Docker. Host Wi-Fi
+scanning is preserved when `nmcli` is available. Wi-Fi selection and passwords
+are read interactively inside the build container; passwords are never supplied
+as Docker arguments or environment variables. Images are owned by your host UID
+and are written to `images/sdcard.img` or `images/sdcard-debug.img`.
+
+The Dockerfile contains all Buildroot dependencies. Docker reuses dependency
+layers, and downloaded sources persist in
+`${XDG_CACHE_HOME:-$HOME/.cache}/zero2w-buildroot/dl` outside the checkout. Set
+`ZERO2W_DOWNLOAD_DIR` to override that location. The build container runs as your
+UID/GID, without devices or a Docker socket. Ctrl+C stops and removes it.
+
+## Continuous integration
+
+Workflows run on pushes to `main`, pull requests, and manual runs:
+
+- **Build images** uses the Linux x64 self-hosted runner labelled
+  `zero2w-builder`. Standard and debug builds run sequentially in Docker, with
+  independent results. Each job performs a clean complete build and verifies
+  that the SD card image is nonempty. Fork PRs are skipped by this workflow.
+- **Tests** runs all Python `unittest` tests under `tests/` on GitHub-hosted Ubuntu.
+  Its Docker smoke job builds the dependency image and checks the pinned
+  Buildroot's host prerequisites without compiling a complete image. Integration
+  tests stub Docker/build commands and do not boot a Raspberry Pi.
+
+Builds use disposable CI credentials and do not need an attached SD card. Any
+failed build command or test fails its job. New commits cancel older runs for
+the same ref. Logs and statuses appear on GitHub; image artifacts stay on the
+runner PC, with the latest successful image of each variant saved outside the
+checkout.
+
+See [Linux runner setup and run controls](docs/self-hosted-runner.md) for exact
+installation, registration, retry, and cancellation commands.
+
+Run tests locally without Docker:
+
+```sh
+git submodule update --init --recursive
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p 'test_*.py' -v
 ```

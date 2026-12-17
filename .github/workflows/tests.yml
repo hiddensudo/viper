@@ -32,3 +32,27 @@ jobs:
 
       - name: Run every test under tests
         run: python3 -m unittest discover -s tests -p 'test_*.py' -v
+
+  docker-smoke:
+    name: Docker build environment
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository and pinned Buildroot
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Build dependency image and check Buildroot prerequisites
+        run: |
+          docker build --tag zero2w-buildroot-builder .
+          docker run --rm --init --user "$(id -u):$(id -g)" \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --mount "type=bind,src=$PWD,dst=$PWD,readonly" --workdir "$PWD" \
+            --env HOME=/tmp --env LC_ALL=C zero2w-buildroot-builder \
+            bash -euc '
+              args=(-C buildroot BR2_EXTERNAL="$PWD/external/rpi-zero2w" O=/tmp/buildroot-smoke)
+              make "${args[@]}" hidden_rpi_zero2w_defconfig
+              make "${args[@]}" dependencies
+            '
