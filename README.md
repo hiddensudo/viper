@@ -2,7 +2,8 @@
 
 ## Continuous integration
 
-Two GitHub Actions workflows run on pushes, pull requests, and manual runs:
+Two GitHub Actions workflows run on pushes to `main`, pull requests, and manual
+runs:
 
 - **Build images** runs `./build.sh --build-only` and
   `./build.sh --debug --build-only` in separate jobs on Ubuntu 24.04. Each job
